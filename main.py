@@ -14,10 +14,16 @@
 # ends, any touch found earlier would already be a path at least as long,
 # and the middle of a shortest path is always found first. Unreachable
 # mazes end as soon as the smaller side (e.g. an exit walled into a small
-# pocket) runs out of cells, instead of flooding the whole grid.
+# pocket) runs out of cells, instead of flooding the whole grid. Walls are
+# marked once in the side array, so each neighbour costs one byte lookup
+# instead of a wall check plus a side check, and layer depths are kept in
+# counters rather than re-read from the distance array.
 
 import os
 import sys
+
+# Translation table for the wall-marking pass: '#' (35) -> 3, all else -> 0.
+_WALL_TAB = bytes(3 if i == 35 else 0 for i in range(256))
 
 
 def solve(rows, R, C):
@@ -36,99 +42,98 @@ def solve(rows, R, C):
         if j >= 0:
             e = base + j
     n = len(grid)
-    side = bytearray(n)
+    # Mark walls as side 3 in one C-level translate pass: the inner loop
+    # then needs a single side[v] lookup per neighbour instead of a grid
+    # check plus a side check (a wall, the S side and the E side are all
+    # told apart by that one byte), and the grid itself is never touched
+    # again. A Python-level marking loop would cost more than it saves
+    # on pocket mazes, where the search itself ends almost immediately.
+    side = bytearray(grid.translate(_WALL_TAB))
     side[s] = 1
     side[e] = 2
     dist = [0] * n
     qs = [s]
     qe = [e]
-    g = grid
+    ds = 0
+    de = 0
     while qs and qe:
         # One layer out from S.
-        ds = dist[qs[0]] + 1
+        ds += 1
         nq = []
         ap = nq.append
         for u in qs:
             v = u - 1
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 1
-                    dist[v] = ds
-                    ap(v)
-                elif sv == 2:
-                    return ds + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 1
+                dist[v] = ds
+                ap(v)
+            elif sv == 2:
+                return ds + dist[v]
             v = u + 1
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 1
-                    dist[v] = ds
-                    ap(v)
-                elif sv == 2:
-                    return ds + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 1
+                dist[v] = ds
+                ap(v)
+            elif sv == 2:
+                return ds + dist[v]
             v = u - W
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 1
-                    dist[v] = ds
-                    ap(v)
-                elif sv == 2:
-                    return ds + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 1
+                dist[v] = ds
+                ap(v)
+            elif sv == 2:
+                return ds + dist[v]
             v = u + W
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 1
-                    dist[v] = ds
-                    ap(v)
-                elif sv == 2:
-                    return ds + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 1
+                dist[v] = ds
+                ap(v)
+            elif sv == 2:
+                return ds + dist[v]
         qs = nq
         if not qs:
             break
         # One layer out from E.
-        de = dist[qe[0]] + 1
+        de += 1
         nq = []
         ap = nq.append
         for u in qe:
             v = u - 1
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 2
-                    dist[v] = de
-                    ap(v)
-                elif sv == 1:
-                    return de + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 2
+                dist[v] = de
+                ap(v)
+            elif sv == 1:
+                return de + dist[v]
             v = u + 1
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 2
-                    dist[v] = de
-                    ap(v)
-                elif sv == 1:
-                    return de + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 2
+                dist[v] = de
+                ap(v)
+            elif sv == 1:
+                return de + dist[v]
             v = u - W
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 2
-                    dist[v] = de
-                    ap(v)
-                elif sv == 1:
-                    return de + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 2
+                dist[v] = de
+                ap(v)
+            elif sv == 1:
+                return de + dist[v]
             v = u + W
-            if g[v] != 35:
-                sv = side[v]
-                if sv == 0:
-                    side[v] = 2
-                    dist[v] = de
-                    ap(v)
-                elif sv == 1:
-                    return de + dist[v]
+            sv = side[v]
+            if sv == 0:
+                side[v] = 2
+                dist[v] = de
+                ap(v)
+            elif sv == 1:
+                return de + dist[v]
         qe = nq
     return -1
 
